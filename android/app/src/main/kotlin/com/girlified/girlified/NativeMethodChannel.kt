@@ -81,18 +81,20 @@ class NativeMethodChannel(
                 
                 "setProtectionActive" -> {
                     val active = call.argument<Boolean>("active") ?: false
-                    // Send broadcast to accessibility service
-                    val intent = Intent("com.girlified.saife.SET_PROTECTION")
-                    intent.putExtra("active", active)
+                    val intent = Intent("com.girlified.saife.SET_PROTECTION").apply {
+                        setPackage(context.packageName)
+                        putExtra("active", active)
+                    }
                     context.sendBroadcast(intent)
                     result.success(null)
                 }
                 
                 "updateSensitivity" -> {
                     val level = call.argument<Double>("level") ?: 2.0
-                    // Send broadcast to accessibility service
-                    val intent = Intent("com.girlified.saife.UPDATE_SENSITIVITY")
-                    intent.putExtra("level", level)
+                    val intent = Intent("com.girlified.saife.UPDATE_SENSITIVITY").apply {
+                        setPackage(context.packageName)
+                        putExtra("level", level)
+                    }
                     context.sendBroadcast(intent)
                     result.success(null)
                 }

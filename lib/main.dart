@@ -2,12 +2,13 @@ import 'package:get/get.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get_storage/get_storage.dart';
-import 'package:girlified/core/middlewares/core.dart';
-import 'package:girlified/core/constants/routes.dart';
+import 'package:grant_tracker/core/middlewares/core.dart';
+import 'package:grant_tracker/core/constants/routes.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:girlified/data/repositories/index.dart';
-import 'package:girlified/core/themes/theme_provider.dart';
-import 'package:girlified/data/services/text_detection_pipeline.dart';
+import 'package:grant_tracker/data/repositories/index.dart';
+import 'package:grant_tracker/core/themes/theme_provider.dart';
+import 'package:grant_tracker/data/services/text_detection_pipeline.dart';
+import 'package:grant_tracker/data/services/protection_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,11 +17,7 @@ Future<void> main() async {
 
   await dotenv.load(fileName: ".env");
 
-  SystemChrome.setPreferredOrientations(
-    [
-      DeviceOrientation.portraitUp,
-    ],
-  );
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
   final updateService = AppUpdateService();
 
@@ -47,6 +44,7 @@ class _MyAppState extends State<MyApp> {
   @override
   void initState() {
     rootRepository.initialize();
+    ProtectionService().initialize();
     TextDetectionPipeline.instance.start();
     super.initState();
   }

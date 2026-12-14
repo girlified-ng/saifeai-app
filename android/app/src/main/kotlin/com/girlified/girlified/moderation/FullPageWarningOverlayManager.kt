@@ -2,6 +2,7 @@ package com.girlified.girlified.moderation
 
 import android.content.Context
 import android.graphics.PixelFormat
+import android.os.Build
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -34,17 +35,23 @@ class FullPageWarningOverlayManager(
             },
         )
 
+        val baseFlags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+
         val params = WindowManager.LayoutParams(
             screenWidth,
             screenHeight,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            baseFlags,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = 0
             y = 0
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                flags = baseFlags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                blurBehindRadius = 48
+            }
         }
 
         return try {

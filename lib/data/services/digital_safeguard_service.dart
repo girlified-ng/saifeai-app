@@ -14,7 +14,7 @@ class DigitalSafeguardService {
     } on PlatformException catch (e) {
       print("Failed to check permissions: '${e.message}'.");
     }
-    return {'vpn': false, 'accessibility': false, 'familyControls': false};
+    return {'vpn': false, 'accessibility': false, 'familyControls': false, 'dns': false};
   }
 
   /// Requests platform-appropriate administrative permissions.
@@ -28,7 +28,7 @@ class DigitalSafeguardService {
     return false;
   }
 
-  /// Arms the local packet proxy and native UI monitors.
+  /// Arms native monitors (Android accessibility / iOS shield + DNS).
   Future<bool> startDigitalSafeguard(List<String> harassKeywords) async {
     try {
       final bool result = await _channel.invokeMethod('startDigitalSafeguard', {'keywords': harassKeywords});
@@ -39,7 +39,32 @@ class DigitalSafeguardService {
     return false;
   }
 
-  /// Brings SaifeAI to the foreground, dismisses native block overlay, and opens protection tab.
+  /// Syncs protected app identifiers to native (Android packages / iOS bundle IDs).
+  Future<bool> syncProtectedApps(List<String> identifiers) async {
+    try {
+      final bool result = await _channel.invokeMethod('syncProtectedApps', {
+        'packages': identifiers,
+      });
+      return result;
+    } on PlatformException catch (e) {
+      print("Failed to sync protected apps: '${e.message}'.");
+    }
+    return false;
+  }
+
+  /// iOS: presents FamilyActivityPicker so user can select apps to shield.
+  Future<bool> presentAppPicker() async {
+    if (!Platform.isIOS) return false;
+    try {
+      final bool? result = await _channel.invokeMethod('presentAppPicker');
+      return result ?? false;
+    } on PlatformException catch (e) {
+      print("Failed to present app picker: '${e.message}'.");
+    }
+    return false;
+  }
+
+  /// Brings SaifeAI to the foreground and opens protection dashboard.
   Future<bool> returnToSaifeApp() async {
     try {
       final bool result = await _channel.invokeMethod('returnToSaifeApp');

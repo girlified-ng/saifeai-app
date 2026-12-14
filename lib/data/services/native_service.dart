@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 
 class NativeService {
@@ -8,8 +10,9 @@ class NativeService {
   factory NativeService() => _instance;
   NativeService._internal();
 
-  /// Check if Accessibility Service is enabled
+  /// Check if Accessibility Service is enabled (Android only).
   Future<bool> isAccessibilityServiceEnabled() async {
+    if (!Platform.isAndroid) return false;
     try {
       final bool isEnabled = await _channel.invokeMethod('isAccessibilityServiceEnabled');
       return isEnabled;
@@ -19,8 +22,9 @@ class NativeService {
     }
   }
 
-  /// Open Accessibility Settings
+  /// Open Accessibility Settings (Android only).
   Future<void> openAccessibilitySettings() async {
+    if (!Platform.isAndroid) return;
     try {
       await _channel.invokeMethod('openAccessibilitySettings');
     } catch (e) {
@@ -28,8 +32,9 @@ class NativeService {
     }
   }
 
-  /// Check if Display Over Other Apps permission is granted
+  /// Check if Display Over Other Apps permission is granted (Android only).
   Future<bool> canDrawOverlays() async {
+    if (!Platform.isAndroid) return false;
     try {
       final bool canDraw = await _channel.invokeMethod('canDrawOverlays');
       return canDraw;
@@ -39,8 +44,9 @@ class NativeService {
     }
   }
 
-  /// Request Display Over Other Apps permission
+  /// Request Display Over Other Apps permission (Android only).
   Future<void> requestOverlayPermission() async {
+    if (!Platform.isAndroid) return;
     try {
       await _channel.invokeMethod('requestOverlayPermission');
     } catch (e) {
@@ -48,8 +54,9 @@ class NativeService {
     }
   }
 
-  /// Start the accessibility service
+  /// Start the accessibility service (Android only).
   Future<void> startAccessibilityService() async {
+    if (!Platform.isAndroid) return;
     try {
       await _channel.invokeMethod('startAccessibilityService');
     } catch (e) {
@@ -57,8 +64,9 @@ class NativeService {
     }
   }
 
-  /// Stop the accessibility service
+  /// Stop the accessibility service (Android only).
   Future<void> stopAccessibilityService() async {
+    if (!Platform.isAndroid) return;
     try {
       await _channel.invokeMethod('stopAccessibilityService');
     } catch (e) {
@@ -66,7 +74,7 @@ class NativeService {
     }
   }
 
-  /// Set protection state
+  /// Set protection state (Android accessibility / iOS shield).
   Future<void> setProtectionActive(bool active) async {
     try {
       await _channel.invokeMethod('setProtectionActive', {'active': active});
@@ -75,8 +83,9 @@ class NativeService {
     }
   }
 
-  /// Update sensitivity level
+  /// Update sensitivity level (Android only).
   Future<void> updateSensitivity(double level) async {
+    if (!Platform.isAndroid) return;
     try {
       await _channel.invokeMethod('updateSensitivity', {'level': level});
     } catch (e) {
@@ -84,8 +93,11 @@ class NativeService {
     }
   }
 
-  /// Listen to events from native code (text_scraped, content_blocked).
+  /// Listen to events from native code (Android text_scraped / content_blocked).
   Stream<Map<String, dynamic>> get nativeEvents {
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      return const Stream.empty();
+    }
     return _eventChannel.receiveBroadcastStream().map((event) {
       final Map<String, dynamic> payload = Map<String, dynamic>.from(event as Map);
       print('[SAFETY_PIPELINE] EventChannel payload: ${payload['event']}');
@@ -93,7 +105,7 @@ class NativeService {
     });
   }
 
-  /// Get statistics from native service
+  /// Get statistics from native service.
   Future<Map<String, int>> getStatistics() async {
     try {
       final Map<dynamic, dynamic> stats = await _channel.invokeMethod('getStatistics');
@@ -107,6 +119,3 @@ class NativeService {
     }
   }
 }
-
-
-

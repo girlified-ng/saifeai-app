@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:girlified/core/utilities/protection_keyword_store.dart';
 import 'package:girlified/core/utilities/threat_validator.dart';
@@ -18,6 +19,10 @@ class TextDetectionPipeline {
 
   void start() {
     if (_isListening) return;
+    if (!Platform.isAndroid) {
+      lastStage = 'android_only_pipeline';
+      return;
+    }
     _isListening = true;
     lastStage = 'listening';
 

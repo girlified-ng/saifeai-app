@@ -5,7 +5,9 @@ import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:girlified/core/utilities/protection_app_store.dart';
 import 'package:girlified/core/utilities/protection_keyword_store.dart';
+import 'package:girlified/data/services/digital_safeguard_service.dart';
 import 'package:girlified/data/services/tflite_service.dart';
 
 class ProtectionService {
@@ -32,6 +34,17 @@ class ProtectionService {
 
     // Load saved state
     await _loadState();
+
+    final bool protectionActive =
+        GetStorage().read('protection_active') ?? _isProtectionActive;
+    if (protectionActive) {
+      await ProtectionKeywordStore.ensureKeywordsConfigured();
+      await ProtectionAppStore.ensureDefaultsConfigured();
+      final keywords = ProtectionKeywordStore.readKeywords();
+      if (keywords.isNotEmpty) {
+        await DigitalSafeguardService().startDigitalSafeguard(keywords);
+      }
+    }
 
     _isInitialized = true;
   }
@@ -200,9 +213,12 @@ class ProtectionService {
     final keywordCount = ProtectionKeywordStore.readKeywords().length;
     print('[SAFETY_PIPELINE] Background isolate ready — $keywordCount keywords loaded from GetStorage');
 
-    service.on('updateKeywords').listen((_) {
-      final count = ProtectionKeywordStore.readKeywords().length;
-      print('[SAFETY_PIPELINE] Background isolate refreshed keywords — $count active');
+    service.on('updateKeywords').listen((_) async {
+      final keywords = ProtectionKeywordStore.readKeywords();
+      await DigitalSafeguardService().startDigitalSafeguard(keywords);
+      print(
+        '[SAFETY_PIPELINE] Background isolate refreshed keywords — ${keywords.length} active',
+      );
     });
 
     final tfliteService = TFLiteService();

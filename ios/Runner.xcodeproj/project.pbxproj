@@ -19,6 +19,9 @@
 		A7D92CB30CC9EED55FA74344 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3A1F1A35B5366DEBFC0C194B /* GoogleService-Info.plist */; };
 		CD8E740FDB8C99FCC8EBF7AE /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4B2B87C60514C03CD691FE02 /* Pods_RunnerTests.framework */; };
 		DBD513DEB561AA98F4756CA5 /* DNSBlockingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CCF53A16E738072FDA0F7D5 /* DNSBlockingService.swift */; };
+		A1B2C3D41E8E89220040F4C2 /* ProtectionPrefs.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D11E8E89220040F4C2 /* ProtectionPrefs.swift */; };
+		A1B2C3D51E8E89220040F4C2 /* FamilyActivitySelectionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D21E8E89220040F4C2 /* FamilyActivitySelectionStore.swift */; };
+		A1B2C3D61E8E89220040F4C2 /* FamilyActivityPickerPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D31E8E89220040F4C2 /* FamilyActivityPickerPresenter.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -71,6 +74,10 @@
 		CCD0D7038BEC81EC0974D54B /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 		E65FD8ED60B85A1116BA713D /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
 		FBC28B9ED0271C9B369EC997 /* AppShieldController.swift */ = {isa = PBXFileReference; explicitFileType = sourcecode.swift; lastKnownFileType = sourcecode.swift; name = AppShieldController.swift; path = AppShieldController.swift; sourceTree = "<group>"; };
+		A1B2C3D11E8E89220040F4C2 /* ProtectionPrefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtectionPrefs.swift; sourceTree = "<group>"; };
+		A1B2C3D21E8E89220040F4C2 /* FamilyActivitySelectionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyActivitySelectionStore.swift; sourceTree = "<group>"; };
+		A1B2C3D31E8E89220040F4C2 /* FamilyActivityPickerPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyActivityPickerPresenter.swift; sourceTree = "<group>"; };
+		A1B2C3D71E8E89220040F4C2 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -156,6 +163,10 @@
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				FBC28B9ED0271C9B369EC997 /* AppShieldController.swift */,
 				1CCF53A16E738072FDA0F7D5 /* DNSBlockingService.swift */,
+				A1B2C3D11E8E89220040F4C2 /* ProtectionPrefs.swift */,
+				A1B2C3D21E8E89220040F4C2 /* FamilyActivitySelectionStore.swift */,
+				A1B2C3D31E8E89220040F4C2 /* FamilyActivityPickerPresenter.swift */,
+				A1B2C3D71E8E89220040F4C2 /* Runner.entitlements */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -408,6 +419,9 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				4F1D1411EA3C1EDAC9C8C187 /* AppShieldController.swift in Sources */,
 				DBD513DEB561AA98F4756CA5 /* DNSBlockingService.swift in Sources */,
+				A1B2C3D41E8E89220040F4C2 /* ProtectionPrefs.swift in Sources */,
+				A1B2C3D51E8E89220040F4C2 /* FamilyActivitySelectionStore.swift in Sources */,
+				A1B2C3D61E8E89220040F4C2 /* FamilyActivityPickerPresenter.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -499,6 +513,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = C2YPAB4FS4;
 				ENABLE_BITCODE = NO;
@@ -684,6 +699,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = C2YPAB4FS4;
 				ENABLE_BITCODE = NO;
@@ -709,6 +725,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = C2YPAB4FS4;
 				ENABLE_BITCODE = NO;

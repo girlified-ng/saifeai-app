@@ -61,7 +61,37 @@ class MainActivity: FlutterActivity() {
                         editor.putStringSet("protection_keywords", normalized)
                     }
                     editor.apply()
-                    
+
+                    val protectionIntent = Intent("com.girlified.saife.SET_PROTECTION").apply {
+                        setPackage(packageName)
+                        putExtra("active", true)
+                    }
+                    sendBroadcast(protectionIntent)
+
+                    val packagesIntent = Intent("com.girlified.saife.UPDATE_PROTECTED_APPS").apply {
+                        setPackage(packageName)
+                    }
+                    sendBroadcast(packagesIntent)
+
+                    result.success(true)
+                }
+                "syncProtectedApps" -> {
+                    val packages = call.argument<List<String>>("packages")
+                    val prefs = getSharedPreferences("GirlifiedPrefs", Context.MODE_PRIVATE)
+                    if (packages != null) {
+                        val normalized = packages
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .toSet()
+                        prefs.edit()
+                            .putStringSet("protection_enabled_packages", normalized)
+                            .apply()
+
+                        val intent = Intent("com.girlified.saife.UPDATE_PROTECTED_APPS").apply {
+                            setPackage(packageName)
+                        }
+                        sendBroadcast(intent)
+                    }
                     result.success(true)
                 }
                 "stopDigitalSafeguard" -> {

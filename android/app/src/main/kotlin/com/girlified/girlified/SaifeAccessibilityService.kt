@@ -13,7 +13,9 @@ import android.util.Log
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.girlified.girlified.moderation.AccessibilityTextExtractionHelper
 import com.girlified.girlified.moderation.FullPageWarningOverlayManager
+import com.girlified.girlified.moderation.ProtectionKeywordMatcher
 
 class SaifeAccessibilityService : AccessibilityService() {
 
@@ -24,13 +26,21 @@ class SaifeAccessibilityService : AccessibilityService() {
     private var isProtectionActive = false
     private var blockSuppressedUntilMs: Long = 0L
     private val blockSuppressDurationMs = 45_000L
+    private var pendingEvent: AccessibilityEvent? = null
 
-    private val targetApps = setOf(
+    private val defaultTargetApps = setOf(
+        // TIKTOK
         "com.zhiliaoapp.musically",
+        "com.zhiliaoapp.musically.go",
+        // INSTAGRAM
+        "com.instagram.lite",
         "com.instagram.android",
+        // YOUTUBE
         "com.google.android.youtube",
+        // X(TWITTER)
         "com.twitter.android",
         "com.x.android",
+        // SNAPCHAT
         "com.snapchat.android",
     )
 
@@ -50,6 +60,9 @@ class SaifeAccessibilityService : AccessibilityService() {
                 "com.girlified.saife.DISMISS_BLOCK_OVERLAY" -> {
                     fullPageOverlayManager?.dismiss()
                 }
+                "com.girlified.saife.UPDATE_PROTECTED_APPS" -> {
+                    applyMonitoredPackages()
+                }
             }
         }
     }
@@ -68,12 +81,15 @@ class SaifeAccessibilityService : AccessibilityService() {
         val info = AccessibilityServiceInfo().apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
                 AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-                AccessibilityEvent.TYPE_VIEW_SCROLLED
+                AccessibilityEvent.TYPE_VIEW_SCROLLED or
+                AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or
+                AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
             flags = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
-                AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+                AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
             notificationTimeout = 50
-            packageNames = targetApps.toTypedArray()
+            packageNames = getEnabledPackages().toTypedArray()
         }
 
         serviceInfo = info
@@ -92,6 +108,7 @@ class SaifeAccessibilityService : AccessibilityService() {
             val filter = IntentFilter().apply {
                 addAction("com.girlified.saife.SET_PROTECTION")
                 addAction("com.girlified.saife.DISMISS_BLOCK_OVERLAY")
+                addAction("com.girlified.saife.UPDATE_PROTECTED_APPS")
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(controlReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -102,23 +119,50 @@ class SaifeAccessibilityService : AccessibilityService() {
             Log.e(TAG, "Error registering receiver", e)
         }
 
-        Log.d(TAG, "Service configured to monitor: ${targetApps.joinToString()}")
+        Log.d(TAG, "Service configured to monitor: ${getEnabledPackages().joinToString()}")
+    }
+
+    private fun getEnabledPackages(): Set<String> {
+        val prefs = getSharedPreferences("GirlifiedPrefs", Context.MODE_PRIVATE)
+        val stored = prefs.getStringSet("protection_enabled_packages", null)
+        return stored?.takeIf { it.isNotEmpty() } ?: defaultTargetApps
+    }
+
+    private fun applyMonitoredPackages() {
+        try {
+            val packages = getEnabledPackages()
+            val info = serviceInfo ?: return
+            info.packageNames = packages.toTypedArray()
+            serviceInfo = info
+            Log.d(TAG, "Updated monitored packages: ${packages.joinToString()}")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to update monitored packages", e)
+        }
+    }
+
+    private fun isMonitoringEnabled(): Boolean {
+        val prefs = getSharedPreferences("GirlifiedPrefs", Context.MODE_PRIVATE)
+        return prefs.getBoolean("accessibility_monitoring_enabled", true)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (!isProtectionActive || event == null) return
+        if (event == null) return
+
+        val monitoringEnabled = isMonitoringEnabled()
+        if (!isProtectionActive || !monitoringEnabled) {
+            if (!monitoringEnabled) {
+                fullPageOverlayManager?.dismiss()
+            }
+            return
+        }
 
         val packageName = event.packageName?.toString() ?: return
-        if (!targetApps.contains(packageName)) {
+        if (!getEnabledPackages().contains(packageName)) {
             return
         }
 
-        val prefs = getSharedPreferences("GirlifiedPrefs", Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("accessibility_monitoring_enabled", true)) {
-            fullPageOverlayManager?.dismiss()
-            return
-        }
-
+        pendingEvent?.recycle()
+        pendingEvent = AccessibilityEvent.obtain(event)
         scheduleUpdate()
     }
 
@@ -136,6 +180,9 @@ class SaifeAccessibilityService : AccessibilityService() {
     }
 
     private fun updateContentModeration() {
+        val event = pendingEvent
+        pendingEvent = null
+
         try {
             val manager = fullPageOverlayManager ?: return
 
@@ -146,24 +193,57 @@ class SaifeAccessibilityService : AccessibilityService() {
 
             if (manager.isShowing) return
 
-            val rootNode = rootInActiveWindow ?: return
             val activeKeywords = getActiveKeywords()
-            val currentPackage = rootNode.packageName?.toString() ?: "unknown"
-
             if (activeKeywords.isEmpty()) {
                 manager.dismiss()
                 return
             }
 
-            val allScrapedTexts = mutableListOf<String>()
+            val allScrapedTexts = LinkedHashSet<String>()
             var matchedKeyword = ""
+            var currentPackage = event?.packageName?.toString() ?: "unknown"
+            var eventTextCount = 0
 
-            collectTextsAndMatch(rootNode, activeKeywords, allScrapedTexts) { keyword ->
-                matchedKeyword = keyword
+            if (event != null) {
+                val eventTexts = AccessibilityTextExtractionHelper.extractStringsFromEvent(event)
+                eventTextCount = eventTexts.size
+                currentPackage = event.packageName?.toString() ?: currentPackage
+                processScrapedStrings(
+                    strings = eventTexts,
+                    keywords = activeKeywords,
+                    allScrapedTexts = allScrapedTexts,
+                ) { keyword ->
+                    if (matchedKeyword.isEmpty()) matchedKeyword = keyword
+                }
             }
 
+            forEachWindowRoot { root, packageName ->
+                val pkg = packageName ?: currentPackage
+                if (pkg != "unknown") currentPackage = pkg
+                collectTextsAndMatch(
+                    node = root,
+                    packageName = pkg,
+                    keywords = activeKeywords,
+                    allScrapedTexts = allScrapedTexts,
+                ) { keyword ->
+                    if (matchedKeyword.isEmpty()) matchedKeyword = keyword
+                }
+            }
+
+            if (currentPackage == "unknown") return
+
+            logInstagramDiagnostics(
+                packageName = currentPackage,
+                eventType = event?.eventType,
+                eventTextCount = eventTextCount,
+                totalScrapedCount = allScrapedTexts.size,
+                keywordCount = activeKeywords.size,
+                scrapedSample = allScrapedTexts.firstOrNull(),
+                matchedKeyword = matchedKeyword,
+            )
+
             if (allScrapedTexts.isNotEmpty()) {
-                sendScrapedTextsToFlutter(allScrapedTexts, currentPackage)
+                sendScrapedTextsToFlutter(allScrapedTexts.toList(), currentPackage)
             }
 
             if (matchedKeyword.isEmpty()) {
@@ -174,40 +254,115 @@ class SaifeAccessibilityService : AccessibilityService() {
             val shown = manager.show(matchedKeyword, metrics.widthPixels, metrics.heightPixels)
             if (shown) {
                 sendContentBlockedBroadcast(currentPackage)
-                Log.d(DETECT_TAG, "Full-page block shown for keyword=$matchedKeyword")
+                Log.d(
+                    DETECT_TAG,
+                    "Full-page block shown for keyword=$matchedKeyword package=$currentPackage " +
+                        "(activeKeywords=${activeKeywords.size})",
+                )
+            } else if (AccessibilityTextExtractionHelper.isInstagramPackage(currentPackage)) {
+                Log.w(
+                    DETECT_TAG,
+                    "Instagram match keyword=$matchedKeyword but overlay show() returned false",
+                )
             }
         } catch (e: Exception) {
             Log.e(DETECT_TAG, "Error during content moderation — skipping pass", e)
+        } finally {
+            event?.recycle()
+        }
+    }
+
+    private fun forEachWindowRoot(action: (AccessibilityNodeInfo, String?) -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            val windowList = windows
+            if (!windowList.isNullOrEmpty()) {
+                for (window in windowList) {
+                    val root = window.root ?: continue
+                    try {
+                        action(root, root.packageName?.toString())
+                    } finally {
+                        root.recycle()
+                    }
+                }
+                return
+            }
+        }
+
+        val root = rootInActiveWindow ?: return
+        try {
+            action(root, root.packageName?.toString())
+        } finally {
+            root.recycle()
+        }
+    }
+
+    private fun processScrapedStrings(
+        strings: List<String>,
+        keywords: Set<String>,
+        allScrapedTexts: MutableSet<String>,
+        onMatch: (String) -> Unit,
+    ) {
+        for (raw in strings) {
+            if (raw.isBlank()) continue
+            allScrapedTexts.add(raw)
+            findMatchedKeyword(raw, keywords)?.let(onMatch)
         }
     }
 
     private fun collectTextsAndMatch(
         node: AccessibilityNodeInfo,
+        packageName: String,
         keywords: Set<String>,
-        allScrapedTexts: MutableList<String>,
+        allScrapedTexts: MutableSet<String>,
         onMatch: (String) -> Unit,
     ) {
         try {
-            if (node.isVisibleToUser) {
-                listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
-                    .forEach { raw ->
-                        if (raw.isBlank()) return@forEach
-                        allScrapedTexts.add(raw)
-                        findMatchedKeyword(raw, keywords)?.let(onMatch)
-                    }
-            }
+            processScrapedStrings(
+                strings = AccessibilityTextExtractionHelper.extractStringsFromNode(node, packageName),
+                keywords = keywords,
+                allScrapedTexts = allScrapedTexts,
+                onMatch = onMatch,
+            )
+
             for (i in 0 until node.childCount) {
                 val child = node.getChild(i) ?: continue
-                collectTextsAndMatch(child, keywords, allScrapedTexts, onMatch)
+                try {
+                    collectTextsAndMatch(child, packageName, keywords, allScrapedTexts, onMatch)
+                } finally {
+                    child.recycle()
+                }
             }
         } catch (e: Exception) {
             Log.w(DETECT_TAG, "Node traversal error — continuing", e)
         }
     }
 
+    private fun logInstagramDiagnostics(
+        packageName: String,
+        eventType: Int?,
+        eventTextCount: Int,
+        totalScrapedCount: Int,
+        keywordCount: Int,
+        scrapedSample: String?,
+        matchedKeyword: String,
+    ) {
+        if (!AccessibilityTextExtractionHelper.isInstagramPackage(packageName)) return
+
+        val samplePreview = scrapedSample
+            ?.take(100)
+            ?.replace("\n", " ")
+            ?: "(none)"
+
+        Log.d(
+            DETECT_TAG,
+            "Instagram scrape eventType=$eventType eventTexts=$eventTextCount " +
+                "totalTexts=$totalScrapedCount keywords=$keywordCount " +
+                "sample=\"$samplePreview\" matched=${matchedKeyword.ifEmpty { "(none)" }}",
+        )
+    }
+
     private fun findMatchedKeyword(text: String, keywords: Set<String>): String? {
-        val lowerText = text.lowercase()
-        return keywords.firstOrNull { lowerText.contains(it) }
+        return ProtectionKeywordMatcher.findMatch(text, keywords)
     }
 
     private fun onContinueInSocialApp() {
@@ -267,6 +422,8 @@ class SaifeAccessibilityService : AccessibilityService() {
         super.onDestroy()
         Log.d(TAG, "Girlified Service Destroyed")
         isProtectionActive = false
+        pendingEvent?.recycle()
+        pendingEvent = null
         fullPageOverlayManager?.dismiss()
         try {
             unregisterReceiver(controlReceiver)

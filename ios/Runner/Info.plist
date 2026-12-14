@@ -48,6 +48,17 @@
 	<array>
 		<string>dev.flutter.background.refresh</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.girlified.saifeai</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>saifeai</string>
+			</array>
+		</dict>
+	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>googlegmail</string>

@@ -5,7 +5,7 @@ import ManagedSettings
 class AppShieldController {
     static let shared = AppShieldController()
     let store = ManagedSettingsStore()
-    
+
     func requestAuthorization(completion: @escaping (Bool) -> Void) {
         if #available(iOS 16.0, *) {
             Task {
@@ -31,19 +31,33 @@ class AppShieldController {
             completion(false)
         }
     }
-    
-    func enableShield() {
+
+    func isAuthorized() -> Bool {
         if #available(iOS 15.0, *) {
-            // In a real application, the tokens would be populated by the user selecting apps via FamilyActivityPicker.
-            // store.shield.applications = Set(appTokens)
-            print("App Shield Enabled")
+            return AuthorizationCenter.shared.authorizationStatus == .approved
         }
+        return false
     }
-    
+
+    func enableShield() {
+        guard #available(iOS 15.0, *) else { return }
+
+        let selection = FamilyActivitySelectionStore.shared.load()
+        let tokens = selection.applicationTokens
+
+        guard !tokens.isEmpty else {
+            print("[AppShield] No application tokens selected — open FamilyActivityPicker first")
+            return
+        }
+
+        store.shield.applications = tokens
+        print("[AppShield] Shield enabled for \(tokens.count) apps")
+    }
+
     func disableShield() {
         if #available(iOS 15.0, *) {
             store.shield.applications = nil
-            print("App Shield Disabled")
+            print("[AppShield] Shield disabled")
         }
     }
 }

@@ -1,10 +1,10 @@
 import 'package:get/get.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:girlified/core/providers/index.dart';
-import 'package:girlified/core/constants/routes.dart';
-import 'package:girlified/core/constants/colors.dart';
-import 'package:girlified/core/constants/secrets.dart';
+import 'package:grant_tracker/core/providers/index.dart';
+import 'package:grant_tracker/core/constants/routes.dart';
+import 'package:grant_tracker/core/constants/colors.dart';
+import 'package:grant_tracker/core/constants/secrets.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 class SplashScreen extends StatefulWidget {

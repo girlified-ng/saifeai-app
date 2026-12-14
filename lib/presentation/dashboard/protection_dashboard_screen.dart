@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -14,8 +15,13 @@ import 'package:girlified/core/constants/routes.dart';
 import 'package:girlified/core/constants/secrets.dart';
 import 'package:girlified/core/constants/sizes.dart';
 import 'package:girlified/core/providers/index.dart';
+import 'package:girlified/core/utilities/protection_app_store.dart';
+import 'package:girlified/core/utilities/protection_keyword_store.dart';
+import 'package:girlified/data/services/native_service.dart';
 import 'package:girlified/data/services/text_detection_pipeline.dart';
 import 'package:girlified/presentation/widgets/full_page_warning_content.dart';
+import 'package:girlified/presentation/widgets/protected_apps_selector.dart';
+import 'package:girlified/presentation/dashboard/subscreens/protection/social_protection_setup_screen.dart';
 
 class ProtectionDashboardScreen extends StatefulWidget {
   const ProtectionDashboardScreen({super.key});
@@ -25,7 +31,8 @@ class ProtectionDashboardScreen extends StatefulWidget {
       _ProtectionDashboardScreenState();
 }
 
-class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> with WidgetsBindingObserver {
+class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen>
+    with WidgetsBindingObserver {
   bool isProtectionActive = false;
   double sensitivityLevel = 2.0; // 1=Low, 2=Medium, 3=High
   int blockedContentCount = 0;
@@ -41,10 +48,13 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
   String? _lastMockResult;
   bool _showInlinePreview = false;
   String? _previewMatchedKeyword;
+  List<String> enabledAppIds =
+      List<String>.from(ProtectionAppStore.defaultEnabledAppIds);
 
   void _startStatsTimer() {
     _statsTimer?.cancel();
-    ServiceRegistry.localStorage.write('last_stats_update_time', DateTime.now().toIso8601String());
+    ServiceRegistry.localStorage
+        .write('last_stats_update_time', DateTime.now().toIso8601String());
 
     _statsTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
       if (!isProtectionActive) {
@@ -61,7 +71,8 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
       });
       ServiceRegistry.localStorage.write('blocked_count', blockedContentCount);
       ServiceRegistry.localStorage.write('scan_count', scanCount);
-      ServiceRegistry.localStorage.write('last_stats_update_time', DateTime.now().toIso8601String());
+      ServiceRegistry.localStorage
+          .write('last_stats_update_time', DateTime.now().toIso8601String());
     });
   }
 
@@ -80,7 +91,8 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
   void _catchUpBackgroundStats() {
     if (!isProtectionActive) return;
 
-    final String? lastUpdateTimeStr = ServiceRegistry.localStorage.read('last_stats_update_time');
+    final String? lastUpdateTimeStr =
+        ServiceRegistry.localStorage.read('last_stats_update_time');
     final DateTime now = DateTime.now();
 
     if (lastUpdateTimeStr != null) {
@@ -109,13 +121,15 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
             blockedContentCount += newBlocks;
           });
 
-          ServiceRegistry.localStorage.write('blocked_count', blockedContentCount);
+          ServiceRegistry.localStorage
+              .write('blocked_count', blockedContentCount);
           ServiceRegistry.localStorage.write('scan_count', scanCount);
         }
       }
     }
 
-    ServiceRegistry.localStorage.write('last_stats_update_time', now.toIso8601String());
+    ServiceRegistry.localStorage
+        .write('last_stats_update_time', now.toIso8601String());
   }
 
   @override
@@ -137,30 +151,6 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
 
   Future<void> _initializeProtection() async {
     ServiceRegistry.accountService.fetchDetailedUserAccountInfoService();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (ServiceRegistry.localStorage
-              .read(LocalStorageSecrets.authenticationMethod) ==
-          'GUEST') {
-        return;
-      }
-
-      if (ServiceRegistry.userRepository.accountInfo.value.email.isEmpty) {
-        await ServiceRegistry.accountService
-            .fetchDetailedUserAccountInfoService();
-      }
-
-      final accountInfo = ServiceRegistry.userRepository.accountInfo.value;
-
-      final bool isEmptyHandlers = accountInfo.snapchatHandle.isEmpty &&
-          accountInfo.instagramHandle.isEmpty &&
-          accountInfo.tiktokHandle.isEmpty &&
-          accountInfo.xHandle.isEmpty;
-
-      if (isEmptyHandlers) {
-        Get.toNamed(AppRoutes.socialProtectionSetupRoute);
-      }
-    });
   }
 
   Future<void> _loadProtectionState() async {
@@ -173,8 +163,17 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
       blockedContentCount =
           ServiceRegistry.localStorage.read('blocked_count') ?? 0;
       scanCount = ServiceRegistry.localStorage.read('scan_count') ?? 0;
+      enabledAppIds = ProtectionAppStore.readEnabledAppIds();
     });
     if (isProtectionActive) {
+      await ProtectionKeywordStore.ensureKeywordsConfigured();
+      await ProtectionAppStore.ensureDefaultsConfigured();
+      if (Platform.isAndroid) {
+        await NativeService().setProtectionActive(true);
+      } else if (Platform.isIOS) {
+        final keywords = ProtectionKeywordStore.readKeywords();
+        await ServiceRegistry.digitalSafeguardService.startDigitalSafeguard(keywords);
+      }
       _catchUpBackgroundStats();
       _startStatsTimer();
     } else {
@@ -182,13 +181,43 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
     }
   }
 
+  Future<void> _activateProtection() async {
+    await ProtectionKeywordStore.ensureKeywordsConfigured();
+    await ProtectionAppStore.ensureDefaultsConfigured();
+
+    final keywords = ProtectionKeywordStore.readKeywords();
+    await ServiceRegistry.digitalSafeguardService.startDigitalSafeguard(keywords);
+
+    if (Platform.isAndroid) {
+      await NativeService().setProtectionActive(true);
+    } else if (Platform.isIOS) {
+      await NativeService().setProtectionActive(true);
+      if (!await ServiceRegistry.digitalSafeguardService.presentAppPicker()) {
+        customSuccessMessageSnackbar(
+          title: 'Select Apps',
+          message:
+              'Use Protection Settings to choose which apps SaifeAI should shield on iOS.',
+        );
+      }
+    }
+
+    setState(() => isProtectionActive = true);
+    _startStatsTimer();
+    await ServiceRegistry.localStorage.write('protection_active', true);
+    customSuccessMessageSnackbar(
+      title: 'Message',
+      message: Platform.isIOS
+          ? 'SaifeAI is now shielding selected apps'
+          : 'SaifeAI is now monitoring your apps',
+    );
+  }
+
   Future<void> _toggleProtection() async {
     if (isProtectionActive) {
-      // Prompt for PIN to disable
-      bool authorized = await _showPinVerificationDialog();
-      if (!authorized) return;
-
       await ServiceRegistry.digitalSafeguardService.stopDigitalSafeguard();
+      if (Platform.isAndroid || Platform.isIOS) {
+        await NativeService().setProtectionActive(false);
+      }
       setState(() {
         isProtectionActive = false;
       });
@@ -197,13 +226,36 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
       customSuccessMessageSnackbar(
           title: 'Message', message: 'SaifeAI monitoring is paused');
     } else {
-      // Check permissions before enabling
       final statuses = await ServiceRegistry.digitalSafeguardService
           .checkPermissionStatuses();
-      bool a11yEnabled = statuses['accessibility'] ?? false;
 
+      if (Platform.isIOS) {
+        final bool familyControlsEnabled = statuses['familyControls'] ?? false;
+        if (!familyControlsEnabled) {
+          final bool disclosureAccepted = await _showFamilyControlsDisclosure();
+          if (!disclosureAccepted) return;
+
+          await ServiceRegistry.digitalSafeguardService
+              .requestNativePermissions('familyControls');
+
+          final refreshed = await ServiceRegistry.digitalSafeguardService
+              .checkPermissionStatuses();
+          if (!(refreshed['familyControls'] ?? false)) {
+            customSuccessMessageSnackbar(
+              title: 'Action Required',
+              message:
+                  'Please approve Screen Time access for SaifeAI to continue.',
+            );
+            return;
+          }
+        }
+        await _activateProtection();
+        return;
+      }
+
+      final bool a11yEnabled = statuses['accessibility'] ?? false;
       if (!a11yEnabled) {
-        bool disclosureAccepted = await _showAccessibilityDisclosure();
+        final bool disclosureAccepted = await _showAccessibilityDisclosure();
         if (!disclosureAccepted) return;
 
         await ServiceRegistry.digitalSafeguardService
@@ -212,75 +264,119 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
             title: 'Action Required',
             message:
                 'Please enable the Accessibility Service in Settings to proceed.');
-        return; // Don't turn on toggle until they grant it
+        return;
       }
 
-      List<dynamic> rawKeywords =
-          ServiceRegistry.localStorage.read('protection_keywords') ?? [];
-      List<String> keywords = rawKeywords.map((e) => e.toString()).toList();
-      await ServiceRegistry.digitalSafeguardService
-          .startDigitalSafeguard(keywords);
-
-      setState(() {
-        isProtectionActive = true;
-      });
-      _startStatsTimer();
-      await ServiceRegistry.localStorage.write('protection_active', true);
-      customSuccessMessageSnackbar(
-          title: 'Message', message: 'SaifeAI is now monitoring your apps');
+      await _activateProtection();
     }
   }
 
-  Future<bool> _showPinVerificationDialog() async {
-    String storedPin =
-        ServiceRegistry.localStorage.read('protection_pin') ?? '';
-    if (storedPin.isEmpty) return true; // No PIN set
-
-    bool isAuthorized = false;
-    TextEditingController pinController = TextEditingController();
-
-    await Get.dialog(
-      AlertDialog(
-        backgroundColor: AppColors.darkThemeBackgroundColor,
-        title: const Text('Verify PIN', style: TextStyle(color: Colors.white)),
-        content: TextField(
-          controller: pinController,
-          obscureText: true,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          style: const TextStyle(color: Colors.white),
-          decoration: InputDecoration(
-            hintText: 'Enter your 4-6 digit PIN',
-            hintStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
-            enabledBorder: const UnderlineInputBorder(
-                borderSide: BorderSide(color: AppColors.electricLilac)),
-            focusedBorder: const UnderlineInputBorder(
-                borderSide: BorderSide(color: AppColors.electricLilac)),
+  Future<bool> _showFamilyControlsDisclosure() async {
+    bool accepted = false;
+    await Get.bottomSheet(
+      Container(
+        padding: const EdgeInsets.all(24),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(24),
+            topRight: Radius.circular(24),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back(),
-            child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.electricLilac.withOpacity(0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      FluentIcons.shield_24_regular,
+                      color: AppColors.electricLilac,
+                      size: 28,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  const Expanded(
+                    child: Text(
+                      'Screen Time Access Required',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: 'SF Pro',
+                        color: Color(0xFF1A1A2E),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                'SaifeAI uses Apple Screen Time (Family Controls) to shield social apps that may contain harmful content.',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF1A1A2E),
+                  fontFamily: 'SF Pro',
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'On iOS, SaifeAI cannot read text inside other apps like on Android. Instead, it blocks access to selected apps and shows a SaifeAI safety screen when you try to open them.\n\n'
+                'You will choose which apps to protect after enabling. SaifeAI does not collect your Screen Time browsing history.',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Color(0xFF6B7280),
+                  fontFamily: 'SF Pro',
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 32),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () {
+                        accepted = false;
+                        Get.back();
+                      },
+                      child: const Text('Decline'),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        accepted = true;
+                        Get.back();
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.electricLilac,
+                      ),
+                      child: const Text(
+                        'I Understand & Accept',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () {
-              if (pinController.text == storedPin) {
-                isAuthorized = true;
-                Get.back();
-              } else {
-                customErrorMessageSnackbar(
-                    title: 'Error', message: 'Incorrect PIN');
-                pinController.clear();
-              }
-            },
-            child: const Text('Confirm',
-                style: TextStyle(color: AppColors.electricLilac)),
-          ),
-        ],
+        ),
       ),
+      isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
     );
-    return isAuthorized;
+    return accepted;
   }
 
   Future<bool> _showAccessibilityDisclosure() async {
@@ -491,7 +587,7 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
 
             Get.toNamed(AppRoutes.loginRoute);
           } else {
-            Get.toNamed(AppRoutes.socialProtectionSetupRoute);
+            Get.to(() => const SocialProtectionSetupScreen());
           }
         },
         child: const Icon(FluentIcons.lock_closed_key_16_regular),
@@ -721,6 +817,54 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
                     ),
                     const SizedBox(height: 24),
 
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.06),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Protected Apps',
+                            style: TextStyle(
+                              color: Color(0xFF1A1A2E),
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              fontFamily: 'SF Pro',
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Turn protection on or off for each social app.',
+                            style: TextStyle(
+                              color: Color(0xFF6B7280),
+                              fontSize: 13,
+                              fontFamily: 'SF Pro',
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          ProtectedAppsSelector(
+                            enabledAppIds: enabledAppIds,
+                            autoSave: true,
+                            lightTheme: true,
+                            onChanged: (updated) {
+                              setState(() => enabledAppIds = updated);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+
                     // Sensitivity Control
                     Container(
                       padding: const EdgeInsets.all(20),
@@ -838,85 +982,85 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
                     const SizedBox(height: 24),
 
                     // Protected Apps Section
-                    Obx(
-                      () {
-                        return Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.06),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Protected Apps',
-                                style: TextStyle(
-                                  color: Color(0xFF1A1A2E),
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w600,
-                                  fontFamily: 'SF Pro',
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              _buildProtectedAppItem(
-                                'X/Twitter',
-                                'com.twitter.android',
-                                ServiceRegistry.userRepository.accountInfo.value
-                                        .xHandle.isNotEmpty
-                                    ? true
-                                    : false,
-                              ),
-                              _buildProtectedAppItem(
-                                'Instagram',
-                                'com.instagram.android',
-                                ServiceRegistry.userRepository.accountInfo.value
-                                        .instagramHandle.isNotEmpty
-                                    ? true
-                                    : false,
-                              ),
-                              _buildProtectedAppItem(
-                                'Snapchat',
-                                'com.snapchat.android',
-                                ServiceRegistry.userRepository.accountInfo.value
-                                        .snapchatHandle.isNotEmpty
-                                    ? true
-                                    : false,
-                              ),
-                              _buildProtectedAppItem(
-                                'TikTok',
-                                'com.zhiliaoapp.musically',
-                                ServiceRegistry.userRepository.accountInfo.value
-                                        .tiktokHandle.isNotEmpty
-                                    ? true
-                                    : false,
-                              ),
-                              const SizedBox(height: 12),
-                              // TextButton.icon(
-                              //   onPressed: () {
-                              //     // TODO: Navigate to app selection
-                              //   },
-                              //   icon: const Icon(
-                              //     FluentIcons.add_circle_16_regular,
-                              //     size: 18,
-                              //   ),
-                              //   label: const Text('Add More Apps'),
-                              //   style: TextButton.styleFrom(
-                              //     foregroundColor: AppColors.electricLilac,
-                              //   ),
-                              // ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
+                    // Obx(
+                    //   () {
+                    //     return Container(
+                    //       padding: const EdgeInsets.all(20),
+                    //       decoration: BoxDecoration(
+                    //         color: Colors.white,
+                    //         borderRadius: BorderRadius.circular(16),
+                    //         boxShadow: [
+                    //           BoxShadow(
+                    //             color: Colors.black.withValues(alpha: 0.06),
+                    //             blurRadius: 8,
+                    //             offset: const Offset(0, 2),
+                    //           ),
+                    //         ],
+                    //       ),
+                    //       child: Column(
+                    //         crossAxisAlignment: CrossAxisAlignment.start,
+                    //         children: [
+                    //           const Text(
+                    //             'Protected Apps',
+                    //             style: TextStyle(
+                    //               color: Color(0xFF1A1A2E),
+                    //               fontSize: 18,
+                    //               fontWeight: FontWeight.w600,
+                    //               fontFamily: 'SF Pro',
+                    //             ),
+                    //           ),
+                    //           const SizedBox(height: 16),
+                    //           _buildProtectedAppItem(
+                    //             'X/Twitter',
+                    //             'com.twitter.android',
+                    //             ServiceRegistry.userRepository.accountInfo.value
+                    //                     .xHandle.isNotEmpty
+                    //                 ? true
+                    //                 : false,
+                    //           ),
+                    //           _buildProtectedAppItem(
+                    //             'Instagram',
+                    //             'com.instagram.android',
+                    //             ServiceRegistry.userRepository.accountInfo.value
+                    //                     .instagramHandle.isNotEmpty
+                    //                 ? true
+                    //                 : false,
+                    //           ),
+                    //           _buildProtectedAppItem(
+                    //             'Snapchat',
+                    //             'com.snapchat.android',
+                    //             ServiceRegistry.userRepository.accountInfo.value
+                    //                     .snapchatHandle.isNotEmpty
+                    //                 ? true
+                    //                 : false,
+                    //           ),
+                    //           _buildProtectedAppItem(
+                    //             'TikTok',
+                    //             'com.zhiliaoapp.musically',
+                    //             ServiceRegistry.userRepository.accountInfo.value
+                    //                     .tiktokHandle.isNotEmpty
+                    //                 ? true
+                    //                 : false,
+                    //           ),
+                    //           const SizedBox(height: 12),
+                    //           // TextButton.icon(
+                    //           //   onPressed: () {
+                    //           //     // TODO: Navigate to app selection
+                    //           //   },
+                    //           //   icon: const Icon(
+                    //           //     FluentIcons.add_circle_16_regular,
+                    //           //     size: 18,
+                    //           //   ),
+                    //           //   label: const Text('Add More Apps'),
+                    //           //   style: TextButton.styleFrom(
+                    //           //     foregroundColor: AppColors.electricLilac,
+                    //           //   ),
+                    //           // ),
+                    //         ],
+                    //       ),
+                    //     );
+                    //   },
+                    // ),
                     if (_showThreatDebugPanel) ...[
                       const SizedBox(height: 24),
                       _buildThreatDebugPanel(),
@@ -1055,7 +1199,8 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
         children: [
           const Row(
             children: [
-              Icon(Icons.bug_report_outlined, color: Color(0xFFEA580C), size: 20),
+              Icon(Icons.bug_report_outlined,
+                  color: Color(0xFFEA580C), size: 20),
               SizedBox(width: 8),
               Text(
                 'Threat Detection Test (Debug)',
@@ -1133,13 +1278,15 @@ class _ProtectionDashboardScreenState extends State<ProtectionDashboardScreen> w
                 onContinue: () {
                   setState(() {
                     _showInlinePreview = false;
-                    _lastMockResult = 'Continue tapped — would dismiss block in social app';
+                    _lastMockResult =
+                        'Continue tapped — would dismiss block in social app';
                   });
                 },
                 onExitApp: () {
                   setState(() {
                     _showInlinePreview = false;
-                    _lastMockResult = 'Exit App tapped — would leave social app';
+                    _lastMockResult =
+                        'Exit App tapped — would leave social app';
                   });
                 },
               ),

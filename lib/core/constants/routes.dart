@@ -1,23 +1,23 @@
 import 'package:get/get.dart';
-import 'package:girlified/presentation/authentication/forgot_password/forgot_password_otp_verification_screen.dart';
-import 'package:girlified/presentation/authentication/forgot_password/forgot_password_screen.dart';
-import 'package:girlified/presentation/authentication/forgot_password/reset_password_screen.dart';
-import 'package:girlified/presentation/authentication/signup/signup_create_password_screen.dart';
-import 'package:girlified/presentation/authentication/signup/signup_screen.dart';
-import 'package:girlified/presentation/authentication/signup/signup_verification_screen.dart';
-import 'package:girlified/presentation/dashboard/dashboard.dart';
-import 'package:girlified/presentation/dashboard/subscreens/account/account_details_screen.dart';
-import 'package:girlified/presentation/dashboard/subscreens/account/account_email/update_account_verify_email_screen.dart';
-import 'package:girlified/presentation/dashboard/subscreens/account/account_name/update_account_name_screen.dart';
-import 'package:girlified/presentation/dashboard/subscreens/account/account_password/update_account_password_screen.dart';
-import 'package:girlified/presentation/dashboard/subscreens/account/account_screen.dart';
-import 'package:girlified/presentation/dashboard/subscreens/account/help/help_screen.dart';
-import 'package:girlified/presentation/dashboard/subscreens/orders/order_pad_screen.dart';
-import 'package:girlified/presentation/dashboard/subscreens/support/support_screen.dart';
-import 'package:girlified/presentation/public/onboarding_screen.dart';
-import 'package:girlified/presentation/public/splash_screen.dart';
-import 'package:girlified/presentation/authentication/login/login_screen.dart';
-import 'package:girlified/presentation/dashboard/subscreens/protection/social_protection_setup_screen.dart';
+import 'package:grant_tracker/presentation/authentication/forgot_password/forgot_password_otp_verification_screen.dart';
+import 'package:grant_tracker/presentation/authentication/forgot_password/forgot_password_screen.dart';
+import 'package:grant_tracker/presentation/authentication/forgot_password/reset_password_screen.dart';
+import 'package:grant_tracker/presentation/authentication/signup/signup_create_password_screen.dart';
+import 'package:grant_tracker/presentation/authentication/signup/signup_screen.dart';
+import 'package:grant_tracker/presentation/authentication/signup/signup_verification_screen.dart';
+import 'package:grant_tracker/presentation/dashboard/dashboard.dart';
+import 'package:grant_tracker/presentation/dashboard/subscreens/account/account_details_screen.dart';
+import 'package:grant_tracker/presentation/dashboard/subscreens/account/account_email/update_account_verify_email_screen.dart';
+import 'package:grant_tracker/presentation/dashboard/subscreens/account/account_name/update_account_name_screen.dart';
+import 'package:grant_tracker/presentation/dashboard/subscreens/account/account_password/update_account_password_screen.dart';
+import 'package:grant_tracker/presentation/dashboard/subscreens/account/account_screen.dart';
+import 'package:grant_tracker/presentation/dashboard/subscreens/account/help/help_screen.dart';
+import 'package:grant_tracker/presentation/dashboard/subscreens/orders/order_pad_screen.dart';
+import 'package:grant_tracker/presentation/dashboard/subscreens/support/support_screen.dart';
+import 'package:grant_tracker/presentation/public/onboarding_screen.dart';
+import 'package:grant_tracker/presentation/public/splash_screen.dart';
+import 'package:grant_tracker/presentation/authentication/login/login_screen.dart';
+import 'package:grant_tracker/presentation/dashboard/subscreens/protection/social_protection_setup_screen.dart';
 
 class AppRoutes {
   /// ROOT_SCREEN_ROUTE
@@ -132,27 +132,15 @@ class AppRoutes {
 
   static List<GetPage> routes = [
     // PUBLIC
-    GetPage(
-      name: rootRoute,
-      page: () => const SplashScreen(),
-    ),
+    GetPage(name: rootRoute, page: () => const SplashScreen()),
 
-    GetPage(
-      name: onboardingRoute,
-      page: () => const OnboardingScreen(),
-    ),
+    GetPage(name: onboardingRoute, page: () => const OnboardingScreen()),
 
     // AUTHENTICATION
-    GetPage(
-      name: loginRoute,
-      page: () => const LoginScreen(),
-    ),
+    GetPage(name: loginRoute, page: () => const LoginScreen()),
 
     // SIGNUP
-    GetPage(
-      name: signUpRoute,
-      page: () => const SignupScreen(),
-    ),
+    GetPage(name: signUpRoute, page: () => const SignupScreen()),
     GetPage(
       name: signUpCreatePasswordRoute,
       page: () => const SignupCreatePasswordScreen(),
@@ -171,10 +159,7 @@ class AppRoutes {
       name: forgotPasswordOtpVerificationRoute,
       page: () => const ForgotPasswordOtpVerificationScreen(),
     ),
-    GetPage(
-      name: resetPasswordRoute,
-      page: () => const ResetPasswordScreen(),
-    ),
+    GetPage(name: resetPasswordRoute, page: () => const ResetPasswordScreen()),
 
     // ONBOARDING
     GetPage(
@@ -183,22 +168,13 @@ class AppRoutes {
     ),
 
     // DASHBOARD
-    GetPage(
-      name: dashboardRoute,
-      page: () => const Dashboard(),
-    ),
+    GetPage(name: dashboardRoute, page: () => const Dashboard()),
 
     // ACCOUNT
-    GetPage(
-      name: accountRoute,
-      page: () => const AccountScreen(),
-    ),
+    GetPage(name: accountRoute, page: () => const AccountScreen()),
 
     // ORDER PAD
-    GetPage(
-      name: orderPadRoute,
-      page: () => const OrderPadScreen(),
-    ),
+    GetPage(name: orderPadRoute, page: () => const OrderPadScreen()),
 
     // ACCOUNT DETAILS
     GetPage(
@@ -225,15 +201,9 @@ class AppRoutes {
     ),
 
     // HELP
-    GetPage(
-      name: helpRoute,
-      page: () => const HelpScreen(),
-    ),
+    GetPage(name: helpRoute, page: () => const HelpScreen()),
 
     // SUPPORT
-    GetPage(
-      name: supportRoute,
-      page: () => const SupportScreen(),
-    ),
+    GetPage(name: supportRoute, page: () => const SupportScreen()),
   ];
 }
